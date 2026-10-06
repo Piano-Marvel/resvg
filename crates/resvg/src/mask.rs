@@ -27,7 +27,13 @@ pub fn apply(
             transform,
         );
 
-        crate::render::render_nodes(mask.root(), ctx, transform, &mut mask_pixmap.as_mut());
+        // The mask root lives in its own coordinate space, so clip culling
+        // (canvas coordinates) must not apply here.
+        let sub_ctx = Context {
+            max_bbox: ctx.max_bbox,
+            clip: None,
+        };
+        crate::render::render_nodes(mask.root(), &sub_ctx, transform, &mut mask_pixmap.as_mut());
 
         mask_pixmap.apply_mask(&alpha_mask);
     }

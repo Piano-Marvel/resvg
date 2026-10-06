@@ -38,7 +38,28 @@ pub fn render(
 ) {
     let max_bbox = max_filter_bbox(pixmap.width(), pixmap.height());
 
-    let ctx = render::Context { max_bbox };
+    let ctx = render::Context {
+        max_bbox,
+        clip: None,
+    };
+    render::render_nodes(tree.root(), &ctx, transform, pixmap);
+}
+
+/// Renders only the parts of `tree` whose bounding boxes intersect `clip`
+/// (given in canvas coordinates). Subtrees fully outside `clip` are skipped,
+/// which is much faster for rendering a single tile of a large document.
+pub fn render_in(
+    tree: &usvg::Tree,
+    transform: tiny_skia::Transform,
+    pixmap: &mut tiny_skia::PixmapMut,
+    clip: tiny_skia::Rect,
+) {
+    let max_bbox = max_filter_bbox(pixmap.width(), pixmap.height());
+
+    let ctx = render::Context {
+        max_bbox,
+        clip: Some(clip),
+    };
     render::render_nodes(tree.root(), &ctx, transform, pixmap);
 }
 
@@ -63,7 +84,10 @@ pub fn render_node(
 
     transform = transform.pre_translate(-bbox.x(), -bbox.y());
 
-    let ctx = render::Context { max_bbox };
+    let ctx = render::Context {
+        max_bbox,
+        clip: None,
+    };
     render::render_node(node, &ctx, transform, pixmap);
 
     Some(())

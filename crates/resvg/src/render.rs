@@ -5,6 +5,11 @@ use crate::OptionLog;
 
 pub struct Context {
     pub max_bbox: tiny_skia::IntRect,
+    /// When set (canvas coordinates), subtrees whose bounding box lies fully
+    /// outside `clip` are skipped. Used to render a single tile of a large
+    /// document without walking the parts that are off-tile. `None` disables
+    /// culling (the default for whole-image renders).
+    pub clip: Option<tiny_skia::Rect>,
 }
 
 pub fn render_nodes(
@@ -18,12 +23,38 @@ pub fn render_nodes(
     }
 }
 
+/// Whether a node's canvas-space extent intersects `clip` (canvas coordinates).
+///
+/// Conservative: only returns `false` when the node is provably fully outside
+/// the clip, so culling can never drop visible pixels. Groups use the layer
+/// bbox (includes filter expansion); leaves use the stroke bbox (includes
+/// stroke width).
+fn node_intersects(node: &usvg::Node, clip: tiny_skia::Rect) -> bool {
+    let bbox = match node {
+        usvg::Node::Group(_) => match node.abs_layer_bounding_box() {
+            Some(b) => b.to_rect(),
+            None => return false,
+        },
+        _ => node.abs_stroke_bounding_box(),
+    };
+    bbox.right() > clip.x()
+        && bbox.x() < clip.right()
+        && bbox.bottom() > clip.y()
+        && bbox.y() < clip.bottom()
+}
+
 pub fn render_node(
     node: &usvg::Node,
     ctx: &Context,
     transform: tiny_skia::Transform,
     pixmap: &mut tiny_skia::PixmapMut,
 ) {
+    if let Some(clip) = ctx.clip {
+        if !node_intersects(node, clip) {
+            return;
+        }
+    }
+
     match node {
         usvg::Node::Group(group) => {
             render_group(group, ctx, transform, pixmap);

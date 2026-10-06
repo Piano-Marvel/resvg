@@ -194,7 +194,13 @@ fn render_pattern_pixmap(
     let mut pixmap = tiny_skia::Pixmap::new(img_size.width(), img_size.height())?;
 
     let transform = tiny_skia::Transform::from_scale(sx, sy);
-    crate::render::render_nodes(pattern.root(), ctx, transform, &mut pixmap.as_mut());
+    // The pattern root lives in its own coordinate space, so clip culling
+    // (canvas coordinates) must not apply here.
+    let sub_ctx = crate::render::Context {
+        max_bbox: ctx.max_bbox,
+        clip: None,
+    };
+    crate::render::render_nodes(pattern.root(), &sub_ctx, transform, &mut pixmap.as_mut());
 
     let mut ts = tiny_skia::Transform::default();
     ts = ts.pre_concat(pattern.transform());
