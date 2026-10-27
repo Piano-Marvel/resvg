@@ -1731,6 +1731,15 @@ fn node_by_id<'a>(parent: &'a Group, id: &str) -> Option<&'a Node> {
     None
 }
 
+/// Whether `r` is point-sized (zero width and height). `Group::empty` seeds
+/// groups that never receive a real box (empty groups) with a point at the
+/// origin, so a point-sized child box must not be expanded into a parent box:
+/// doing so would anchor the parent at that point. A point contributes no area
+/// to a union, so skipping it is always safe.
+fn is_point_rect(r: Rect) -> bool {
+    r.width() == 0.0 && r.height() == 0.0
+}
+
 fn has_text_nodes(root: &Group) -> bool {
     for node in &root.children {
         if let Node::Text(_) = node {
@@ -1857,6 +1866,9 @@ impl Group {
                 }
             }
 
+            if is_point_rect(c_bbox) {
+                continue;
+            }
             bbox = bbox.expand(c_bbox);
         }
 
@@ -1878,10 +1890,15 @@ impl Group {
                     }
                 }
 
-                bbox = bbox.expand(c_bbox);
+                if !is_point_rect(c_bbox) {
+                    bbox = bbox.expand(c_bbox);
+                }
             }
 
-            abs_bbox = abs_bbox.expand(child.abs_bounding_box());
+            let child_abs = child.abs_bounding_box();
+            if !is_point_rect(child_abs) {
+                abs_bbox = abs_bbox.expand(child_abs);
+            }
 
             {
                 let mut c_bbox = child.stroke_bounding_box();
@@ -1891,10 +1908,15 @@ impl Group {
                     }
                 }
 
-                stroke_bbox = stroke_bbox.expand(c_bbox);
+                if !is_point_rect(c_bbox) {
+                    stroke_bbox = stroke_bbox.expand(c_bbox);
+                }
             }
 
-            abs_stroke_bbox = abs_stroke_bbox.expand(child.abs_stroke_bounding_box());
+            let child_abs_stroke = child.abs_stroke_bounding_box();
+            if !is_point_rect(child_abs_stroke) {
+                abs_stroke_bbox = abs_stroke_bbox.expand(child_abs_stroke);
+            }
 
             if let Node::Group(group) = child {
                 let r = group.layer_bounding_box;
@@ -1903,7 +1925,10 @@ impl Group {
                 }
             } else {
                 // Not a group - no need to transform.
-                layer_bbox = layer_bbox.expand(child.stroke_bounding_box());
+                let stroke = child.stroke_bounding_box();
+                if !is_point_rect(stroke) {
+                    layer_bbox = layer_bbox.expand(stroke);
+                }
             }
         }
 
